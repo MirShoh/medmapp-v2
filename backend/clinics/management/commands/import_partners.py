@@ -61,7 +61,7 @@ class Command(BaseCommand):
 
         hospitals = {}
         for h in D.HOSPITALS:
-            obj = Hospital.objects.filter(slug=h["slug"]).first() or Hospital(slug=h["slug"])
+            obj = Hospital.objects.filter(slug=h["slug"]).first() or Hospital(slug=h["slug"], is_verified=True)
             tr(obj, "name", (h["name"],) * 3)
             tr(obj, "short_description", h["short"])
             tr(obj, "description", h["desc"])

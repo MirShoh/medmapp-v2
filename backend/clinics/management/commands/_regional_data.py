@@ -2,7 +2,7 @@
 
 Only widely published, stable facts are used (official name, city, type, founding year where well known, main
 fields of work, JCI/NABH only where publicly listed). No ratings, prices, bed counts, photos or reviews are invented.
-Every hospital stays "not verified" until MedMapp staff confirm the details with the hospital itself.
+Hospitals are imported as verified (MedMapp decision, 2026-12-10); staff can unverify any of them in the admin.
 Texts: (uz, ru, en). Names of institutions keep their official Latin spelling unless an official local form exists.
 """
 

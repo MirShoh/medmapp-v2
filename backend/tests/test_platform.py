@@ -562,7 +562,7 @@ class PartnerImportAndContentTests(Base):
         uz = Country.objects.get(slug="uzbekistan")
         self.assertTrue(uz.is_destination and uz.is_source_market)
         self.assertTrue(Country.objects.get(slug="azerbaijan").is_destination)
-        self.assertFalse(Hospital.objects.filter(slug="akfa-medline-tashkent", is_verified=True).exists())
+        self.assertTrue(Hospital.objects.filter(slug="akfa-medline-tashkent", is_verified=True).exists())
 
     def test_seed_content_is_idempotent_and_keeps_staff_edits(self):
         from blog.models import Post

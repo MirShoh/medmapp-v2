@@ -1,7 +1,7 @@
-"""Seven more leading Indian hospitals (with _regional_data: 20 in India). Same rules: unverified catalogue entries.
+"""Seven more leading Indian hospitals (with _regional_data: 20 in India). Same rules as _regional_data.
 
 Facts come only from each hospital's official website, read on 2026-12-10 (address, accreditations, beds and
-founding year only where the site states them). Every hospital stays "not verified" until MedMapp staff confirm it.
+founding year only where the site states them). Imported as verified (MedMapp decision, 2026-12-10).
 """
 from ._regional_data import PRIV, U, h
 

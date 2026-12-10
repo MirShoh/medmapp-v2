@@ -84,7 +84,7 @@ class Command(BaseCommand):
         for h in CN.HOSPITALS:
             obj = Hospital.objects.filter(slug=h["slug"]).first()
             if obj is None:
-                obj, new_hospitals = Hospital(slug=h["slug"]), new_hospitals + 1
+                obj, new_hospitals = Hospital(slug=h["slug"], is_verified=True), new_hospitals + 1
             tr(obj, "name", (h["name"],) * 3)
             tr(obj, "short_description", h["short"])
             tr(obj, "description", h["desc"])

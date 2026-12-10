@@ -2,7 +2,7 @@
 
 Idempotent (matched by slug). Only fields this import manages are overwritten; staff edits to photos, logos,
 verification, contacts, packages and prices are kept. Descriptions are only filled while empty.
-Hospitals are never marked verified here: staff confirm details with each hospital first.
+New hospitals are created verified (MedMapp decision, 2026-12-10); an existing hospital's verification set by staff is never changed.
 
     python manage.py import_regional
 """
@@ -34,7 +34,7 @@ def tr(obj, field, values, only_empty=False):
 
 
 class Command(BaseCommand):
-    help = "Import well-known hospitals in 8 countries (unverified catalogue entries)."
+    help = "Import well-known hospitals in 8 countries (catalogue entries)."
 
     @transaction.atomic
     def handle(self, *args, **opts):
@@ -67,7 +67,7 @@ class Command(BaseCommand):
         for x in HOSPITALS:
             obj = Hospital.objects.filter(slug=x["slug"]).first()
             if obj is None:
-                obj, created = Hospital(slug=x["slug"], is_verified=False), created + 1
+                obj, created = Hospital(slug=x["slug"], is_verified=True), created + 1
             tr(obj, "name", x["name"])
             tr(obj, "short_description", x["short"])
             tr(obj, "meta_description", x["short"])

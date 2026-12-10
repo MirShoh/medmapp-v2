@@ -1,4 +1,4 @@
-"""Well-known hospitals in Germany, South Korea, the UAE and Thailand (unverified catalogue entries, same rules as
+"""Well-known hospitals in Germany, South Korea, the UAE and Thailand (catalogue entries, same rules as
 _regional_data: only widely published facts; JCI only where it is publicly listed)."""
 from ._regional_data import PRIV, PUB, SPEC, U, h
 
