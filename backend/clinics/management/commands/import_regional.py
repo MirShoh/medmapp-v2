@@ -14,10 +14,11 @@ from clinics.models import Hospital
 from core.models import City, Country, Specialty
 
 from . import _regional_data as D
+from . import _regional_data_india as I
 from . import _regional_data_more as M
 
-CITIES = {**D.CITIES, **M.CITIES}
-HOSPITALS = D.HOSPITALS + M.HOSPITALS
+CITIES = {**D.CITIES, **I.CITIES, **M.CITIES}
+HOSPITALS = D.HOSPITALS + I.HOSPITALS + M.HOSPITALS
 
 LANGS = ("uz", "ru", "en")
 

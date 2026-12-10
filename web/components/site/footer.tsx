@@ -15,7 +15,7 @@ export async function Footer({ locale }: { locale: string }) {
     { title: t("footer.patients"), links: [["/treatments", t("nav.treatments")], ["/hospitals", t("nav.hospitals")], ["/doctors", t("nav.doctors")], ["/packages", t("nav.packages")], ["/tools", t("nav.tools")]] },
     { title: t("nav.destinations"), links: [["/destinations", t("list.destinationsTitle")], ["/p/uzbekistan-gateway", t("footer.gatewayUz")], ["/p/central-asia-gateway", t("footer.gatewayCa")], ["/p/international-gateway", t("footer.gatewayIntl")]] },
     { title: t("footer.company"), links: [["/about", t("nav.about")], ["/how-it-works", t("nav.how")], ["/track", t("so.track")], ["/blog", t("nav.blog")], ["/about#contact", t("nav.contact")]] },
-    { title: t("footer.partners"), links: [["/partner/login", t("auth.partnerLogin")], ["/partner/register", t("auth.partnerRegister")]] /* staff sign-in is not linked publicly */ },
+    { title: t("footer.partners"), links: [["/p/official-partners", t("footer.officialPartners")], ["/partner/login", t("auth.partnerLogin")], ["/partner/register", t("auth.partnerRegister")]] /* staff sign-in is not linked publicly */ },
   ];
   return (
     <footer className="relative overflow-hidden bg-navy-950 text-white/70">
