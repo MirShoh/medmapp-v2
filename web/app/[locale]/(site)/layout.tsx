@@ -38,3 +38,7 @@ export default async function SiteLayout({ children, params }: { children: React
     </>
   );
 }
+
+// Default for every public page below: re-render from the API at most every 60 s (ISR). Without it, a page built
+// while the API was unreachable (Docker build with SKIP_BUILD_FETCH) stayed static with empty sections for good.
+export const revalidate = 60;
