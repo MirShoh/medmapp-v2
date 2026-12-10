@@ -729,7 +729,7 @@ class PasswordlessLoginTests(Base):
         with mock.patch("accounts.social.send_sms", side_effect=lambda ph, text: sent.update(text=text) or True):
             r = c.post("/api/v2/auth/sms/request/", {"phone": phone}, format="json")
         self.assertEqual(r.status_code, 200, r.data)
-        return r, sent["text"].split("kodi ")[1][:6]
+        return r, sent["text"].split("kodi: ")[1][:6]
 
     def test_sms_new_patient_then_existing_login(self):
         c = APIClient()

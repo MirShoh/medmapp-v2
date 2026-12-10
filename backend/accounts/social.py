@@ -128,11 +128,10 @@ def _eskiz_send(phone, text, retry=True):
 
 
 # ----------------------------------------------------------------------------- one-time codes
-SMS_TEXT = {
-    "login": "MedMapp: kirish kodi {code}. Kodni hech kimga bermang.",
-    "register": "MedMapp: telefon raqamingizni tasdiqlash kodi {code}. Kodni hech kimga bermang.",
-    "reset": "MedMapp: parolni tiklash kodi {code}. Agar siz so'ramagan bo'lsangiz, bu xabarni e'tiborsiz qoldiring.",
-}
+# Eskiz sends only texts approved in advance (my.eskiz.uz -> SMS -> "Mening matnlarim"), so every purpose uses the one
+# approved template, word for word. A new wording must be approved there before it is changed here.
+APPROVED_CODE_TEXT = "medmapp.uz platformasiga kirish uchun tasdiqlash kodi: {code}"
+SMS_TEXT = {"login": APPROVED_CODE_TEXT, "register": APPROVED_CODE_TEXT, "reset": APPROVED_CODE_TEXT}
 
 
 def issue_code(request, phone, purpose, send=True):
