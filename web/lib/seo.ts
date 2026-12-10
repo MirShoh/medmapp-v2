@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
 import { routing } from "@/i18n/routing";
 
-/** Public site address used in canonical URLs, sitemap and structured data. Set NEXT_PUBLIC_SITE_URL in production. */
-export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://medmapp.uz").replace(/\/$/, "");
+/**
+ * Public site address used in canonical URLs, sitemap and structured data (server code only).
+ * SITE_URL is read when the server runs, so one image can serve the test site and production; NEXT_PUBLIC_SITE_URL
+ * is fixed at build time and kept as a fallback for hosts that set only that.
+ */
+export const SITE_URL = (process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || "https://medmapp.uz").replace(/\/$/, "");
 export const OG_IMAGE = "/og-default.png";
 const OG_LOCALE: Record<string, string> = { uz: "uz_UZ", ru: "ru_RU", en: "en_US" };
 

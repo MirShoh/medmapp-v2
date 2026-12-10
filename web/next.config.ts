@@ -23,7 +23,11 @@ const nextConfig: NextConfig = {
   // Same-origin API: the browser talks to /api/*, Next proxies to Django.
   // Removed pages: keep old links and search results working.
   async redirects() {
-    const moves: [string, string][] = [["/second-opinion", "/"], ["/services", "/how-it-works"], ["/services/:slug", "/how-it-works"], ["/contact", "/about#contact"]];
+    const moves: [string, string][] = [["/second-opinion", "/"], ["/services", "/how-it-works"], ["/services/:slug", "/how-it-works"], ["/contact", "/about#contact"],
+      // addresses of the previous medmapp.uz site (before v2), still in search results and bookmarks
+      ["/clinics", "/hospitals"], ["/clinics/:slug", "/hospitals"], ["/blogs", "/blog"], ["/blogs/:slug", "/blog"],
+      ["/testimonials", "/about"], ["/privacy-policy", "/p/privacy-policy"], ["/terms-of-use", "/p/terms-of-use"],
+      ["/public-offer", "/p/public-offer"]];
     return moves.flatMap(([from, to]) => [
       { source: from, destination: to, permanent: true },
       { source: `/:locale(ru|en)${from}`, destination: `/:locale${to === "/" ? "" : to}`, permanent: true },
