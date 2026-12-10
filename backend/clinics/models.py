@@ -36,7 +36,7 @@ class Hospital(models.Model):
     hospital_type = models.CharField(max_length=20, choices=TYPE_CHOICES, default="private", db_index=True)
     logo = models.ImageField(upload_to="hospitals/logos/", blank=True, null=True)
     image_credit = models.CharField(max_length=255, blank=True, help_text="Photo author and licence, shown with the photo")
-    image_source = models.URLField(blank=True, help_text="Link to the original photo / licence page")
+    image_source = models.URLField(max_length=500, blank=True, help_text="Link to the original photo / licence page")
     short_description = models.CharField(max_length=300, blank=True)
     address = models.CharField(max_length=300, blank=True)
     latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)

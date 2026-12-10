@@ -2,6 +2,7 @@
 
 All secrets come from environment variables (see ../.env.example).
 """
+import mimetypes
 import os
 from datetime import timedelta
 from pathlib import Path
@@ -150,6 +151,10 @@ STATICFILES_DIRS = [p for p in (BASE_DIR / "static",) if p.exists()]
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # Public media (hospital photos, blog images...)
+# Python 3.12's mimetypes has no .webp/.avif, so Django (SERVE_MEDIA, WhiteNoise) would send them as
+# application/octet-stream; register them so photos and thumbnails go out as real images.
+mimetypes.add_type("image/webp", ".webp")
+mimetypes.add_type("image/avif", ".avif")
 MEDIA_URL = "/media/"
 MEDIA_ROOT = Path(os.getenv("MEDIA_ROOT", BASE_DIR / "media"))
 # Private medical documents: NEVER served by URL. Only via signed, expiring API downloads.
