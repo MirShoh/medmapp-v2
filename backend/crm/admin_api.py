@@ -15,7 +15,7 @@ from audit.service import log as audit
 from config.crud import AuditedModelViewSet
 
 from .models import Communication, InternalNote, Lead, LeadActivity, LeadSource, LeadStage, Patient, Task
-from .services import activity, assign_lead, get_or_create_patient, move_lead, next_position
+from .services import activity, alert_new_lead, assign_lead, get_or_create_patient, move_lead, next_position
 
 User = get_user_model()
 
@@ -111,6 +111,7 @@ class LeadViewSet(AuditedModelViewSet):
                                position=next_position(d.get("stage", LeadStage.NEW)))
         activity(lead, actor=self.request.user, type="created", message="Lead created manually", meta={"key": "lead_created_manual"})
         audit(self.request, "lead.created", lead, summary=lead.full_name)
+        alert_new_lead(lead, actor=self.request.user)
 
     def perform_update(self, serializer):
         before = {f: getattr(serializer.instance, f) for f in ("stage", "assigned_to_id", "priority", "next_follow_up")}

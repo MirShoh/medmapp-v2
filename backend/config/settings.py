@@ -249,6 +249,7 @@ DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "MedMapp <no-reply@medmapp.
 INTEGRATIONS = {
     "telegram_bot_token": os.getenv("TELEGRAM_BOT_TOKEN", ""),
     "telegram_chat_id": os.getenv("TELEGRAM_CHAT_ID", ""),
+    "telegram_prefix": os.getenv("TELEGRAM_PREFIX", ""),  # e.g. [TEST] on the test site
     "whatsapp_token": os.getenv("WHATSAPP_TOKEN", ""),
     "whatsapp_phone_id": os.getenv("WHATSAPP_PHONE_ID", ""),
     "google_maps_key": os.getenv("GOOGLE_MAPS_API_KEY", ""),

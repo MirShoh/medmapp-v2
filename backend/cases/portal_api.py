@@ -20,6 +20,7 @@ from clinics.models import Hospital
 from crm.models import Patient
 from crm.services import create_lead, get_or_create_patient
 from notifications.service import notify, notify_staff
+from notifications.telegram import alert
 
 from .access import make_token, partner_can_access
 from .admin_api import (
@@ -205,6 +206,7 @@ class MeDocuments(viewsets.ModelViewSet):
         targets = [x for x in [p.assigned_manager, case.coordinator if case else None] if x]
         notify(targets, "new_document", key="patient_uploaded", args={"name": p.full_name, "n": len(docs)},
                link=f"/admin/patients/{p.pk}")
+        alert("new_document", f"{p.full_name} {len(docs)} ta hujjat yukladi", [case.reference if case else ""], f"/admin/patients/{p.pk}")
         return Response(DocumentSerializer(docs, many=True).data, status=201)
 
     def perform_update(self, serializer):

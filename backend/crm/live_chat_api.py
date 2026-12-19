@@ -17,6 +17,7 @@ from rest_framework.views import APIView
 from accounts.permissions import HasPerm
 from audit.service import log as audit
 from notifications.service import notify_staff
+from notifications.telegram import alert
 
 from .chat_api import IMAGE_TYPES, message_input, preview
 from .models import VisitorChat, VisitorMessage
@@ -110,8 +111,10 @@ class LiveChatView(APIView):
         c.last_message_at = timezone.now()
         c.save()
         m = VisitorMessage.objects.create(chat=c, from_staff=False, text=text, **extra)
-        notify_staff("chat", key="chat_from_visitor", args={"name": c.display_name}, body=preview(m),
-                     link=f"/admin/chats?visitor={c.pk}")
+        link = f"/admin/chats?visitor={c.pk}"
+        notify_staff("chat", key="chat_from_visitor", args={"name": c.display_name}, body=preview(m), link=link, telegram=False)
+        alert("chat", f"Saytdan yangi xabar: {c.display_name}", [m.text or preview(m), f"📞 {c.phone}" if c.phone else ""], link,
+              thread=f"v{c.pk}")
         return Response({"token": c.token, "chat": chat_info(c),
                          "message": VisitorMessageSerializer(m, context={"request": request}).data}, status=201)
 
@@ -130,6 +133,8 @@ class LiveChatContactView(APIView):
             raise serializers.ValidationError({"phone": "Enter a name or a phone number."})
         c.name, c.phone = name or c.name, phone or c.phone
         c.save(update_fields=["name", "phone"])
+        alert("chat", f"Mehmon kontaktini qoldirdi: {c.display_name}", [f"📞 {c.phone}" if c.phone else ""],
+              f"/admin/chats?visitor={c.pk}", thread=f"v{c.pk}")
         return Response(chat_info(c))
 
 

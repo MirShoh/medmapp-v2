@@ -352,3 +352,11 @@ Last updated: 2026-11-23 (audit round 2)
 - deploy.sh: first install asks domain (default test.medmapp.uz) and "test site?"; subdomains get no www;
   test sites get a generated password + noindex. `deploy.sh --domain medmapp.uz [--public|--test]` moves a running
   site: new certificate, hosts/origins/links updated, web rebuilt for the new URL, password/noindex removed.
+
+## 2026-12-19 — Instant Telegram alerts
+- `notifications/telegram.py`: `alert()` sends after commit from a background thread (3 attempts, result in
+  DeliveryLog, token never logged); text is HTML-escaped; button opens the right admin page.
+- Alerts: new lead (site and manual), visitor / patient chat, documents, registration, lead stage, case status,
+  quotations, payments, partner actions, reminders, deletions, CSV export, user and site-settings changes
+  (`audit_alert`, taken from the audit log). Document names are not sent. `TELEGRAM_PREFIX` marks a test site.
+- Flood limit per 10 minutes: 15 per conversation, 40 per kind; new leads and payments are never dropped.

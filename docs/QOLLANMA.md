@@ -366,7 +366,7 @@ Klinika faqat **o‘ziga yuborilgan** yo‘llanmalarni ko‘radi. Boshqa klinika
 | Integratsiya | `.env` sozlamalari | Natija |
 |---|---|---|
 | Email (SMTP) | `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | Xodimlarga eslatmalar, bemorlarga holat, xulosa va taklif xabarlari |
-| Telegram bot | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Har bir yangi lid, klinika javobi va boshqa voqealar guruhga tushadi |
+| Telegram bot | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Yangi lid, chat xabari, hujjat, to‘lov, holat o‘zgarishi, klinika javobi, eslatma va o‘chirishlar darhol Telegram'ga keladi, "Admin panelda ochish" tugmasi bilan |
 | WhatsApp Business | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID` | Xabar yuborish moduli tayyor |
 | Valyuta API | `CURRENCY_API_URL` (+ `CURRENCY_API_KEY`) | **Yangilash** tugmasi kurslarni oladi |
 | AI yordamchi | `ANTHROPIC_API_KEY` | Saytdagi chat ishlay boshlaydi |

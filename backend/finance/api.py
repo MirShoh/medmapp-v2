@@ -11,6 +11,8 @@ from audit.service import log as audit
 from config.crud import AuditedModelViewSet
 from crm.services import activity
 from notifications.service import notify
+from notifications.telegram import alert
+from notifications.texts import render
 from tools.rates import to_usd
 
 from .models import Commission, Expense, Payment
@@ -72,6 +74,8 @@ class PaymentViewSet(_FinanceVS):
     def perform_update(self, serializer):
         old, p = super().perform_update(serializer)
         if old != p.status:
+            alert("payment_update", render("payment_status", {"uid": p.uid, "status": p.status}, "uz"),
+                  [f"{p.amount} {p.currency}", str(p.patient or "")], "/admin/finance", actor=self.request.user)
             if p.case and p.case.lead_id:
                 activity(lead=p.case.lead, actor=self.request.user, type="payment",
                          message=f"{p.uid}: {old} → {p.status} ({p.amount} {p.currency})",

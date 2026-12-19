@@ -42,11 +42,15 @@ def notify(users, type, title="", body="", link="", email=False, key="", args=No
     return created
 
 
-def notify_staff(type, title="", body="", link="", roles=(Role.SUPER_ADMIN, Role.ADMIN, Role.SALES_MANAGER), key="", args=None):
+def notify_staff(type, title="", body="", link="", roles=(Role.SUPER_ADMIN, Role.ADMIN, Role.SALES_MANAGER), key="", args=None,
+                 telegram=True, thread=""):
+    """In-app notification for staff + an instant Telegram alert (telegram=False when the caller sends a richer one)."""
+    from .telegram import alert
     from .texts import render
 
     notify(staff_users(*roles), type, title, body, link, key=key, args=args)
-    send_telegram(f"<b>{render(key, args or {}, 'uz') if key else title}</b>\n{body}", event=type)
+    if telegram:
+        alert(type, render(key, {k: str(v) for k, v in (args or {}).items()}, "uz") if key else title, [body], link, thread=thread)
 
 
 def send_email(to, subject, body, event="system"):
@@ -60,20 +64,14 @@ def send_email(to, subject, body, event="system"):
 
 
 def send_telegram(text, event="system", chat_id=None):
-    token, chat = CFG["telegram_bot_token"], chat_id or CFG["telegram_chat_id"]
-    if not token or not chat:
+    """Send now and wait for the result (test button). Everything else uses telegram.alert(), which does not block."""
+    from . import telegram
+
+    if not CFG["telegram_bot_token"] or not (chat_id or CFG["telegram_chat_id"]):
         return None  # not configured: nothing is claimed
-    try:
-        r = http.post(f"https://api.telegram.org/bot{token}/sendMessage",
-                      json={"chat_id": chat, "text": text[:4000], "parse_mode": "HTML"}, timeout=8)
-        ok = r.ok and r.json().get("ok", False)
-        DeliveryLog.objects.create(channel="telegram", target=str(chat), event=event, success=ok,
-                                   detail="" if ok else r.text[:500])
-        return ok
-    except Exception as exc:  # noqa: BLE001
-        DeliveryLog.objects.create(channel="telegram", target=str(chat), event=event, success=False,
-                                   detail=str(exc)[:500])
-        return False
+    ok, detail, _ = telegram.post({"text": text[:4000], "parse_mode": "HTML"}, chat_id)
+    telegram.record(event, ok, detail, chat_id)
+    return ok
 
 
 def send_whatsapp(phone, text, event="system"):

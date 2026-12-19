@@ -4,6 +4,7 @@ from django.utils import timezone
 
 from audit.service import log as audit
 from notifications.service import notify, notify_staff
+from notifications.telegram import alert
 
 from .models import Lead, LeadActivity, LeadSource, LeadStage, Patient
 
@@ -41,6 +42,15 @@ def get_or_create_patient(full_name, phone, email="", user=None, country=None, c
     return patient
 
 
+def alert_new_lead(lead, actor=None):
+    """Telegram: everything needed to call the person back."""
+    wants = [x for x in (lead.service, lead.package, lead.treatment, lead.specialty, lead.doctor, lead.hospital, lead.destination) if x]
+    alert("new_lead", f"Yangi so‘rov: {lead.full_name}", [
+        f"📞 {lead.phone}", lead.email and f"✉️ {lead.email}", wants and "🎯 " + " · ".join(str(x) for x in wants),
+        lead.message and f"📝 {lead.message}", f"{lead.reference} · {lead.source.name if lead.source else '-'}",
+    ], f"/admin/crm?lead={lead.pk}", actor=actor)
+
+
 @transaction.atomic
 def create_lead(request, source_code="website", **data):
     source, _ = LeadSource.objects.get_or_create(code=source_code, defaults={"name": source_code.replace("_", " ").title()})
@@ -54,7 +64,8 @@ def create_lead(request, source_code="website", **data):
     audit(request, "lead.created", lead, summary=lead.full_name, changes={"source": source.code})
     notify_staff("new_lead", key="lead_new", args={"name": lead.full_name},
                  body=f"{lead.phone} · {lead.treatment or lead.specialty or lead.message[:80]}",
-                 link=f"/admin/crm?lead={lead.pk}")
+                 link=f"/admin/crm?lead={lead.pk}", telegram=False)
+    alert_new_lead(lead)
     return lead
 
 

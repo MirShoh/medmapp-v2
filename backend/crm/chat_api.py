@@ -15,6 +15,7 @@ from rest_framework.views import APIView
 from accounts.permissions import HasPerm
 from audit.service import log as audit
 from notifications.service import notify, notify_staff
+from notifications.telegram import alert
 
 from .models import Patient, SupportMessage
 
@@ -92,7 +93,8 @@ class MyChatView(APIView):
         if p.assigned_manager_id:
             notify([p.assigned_manager], "chat", key="chat_from_patient", args=args, body=preview(m), link=link)
         else:
-            notify_staff("chat", key="chat_from_patient", args=args, body=preview(m), link=link)
+            notify_staff("chat", key="chat_from_patient", args=args, body=preview(m), link=link, telegram=False)
+        alert("chat", f"{p.full_name}: yangi xabar", [m.text or preview(m), f"📞 {p.phone}" if p.phone else ""], link, thread=f"p{p.pk}")
         return Response(MessageSerializer(m, context={'request': request}).data, status=201)
 
 

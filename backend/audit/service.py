@@ -10,7 +10,7 @@ def client_ip(request):
 
 def log(request, action, obj=None, summary="", changes=None, actor=None):
     user = actor or (request.user if request is not None and request.user.is_authenticated else None)
-    return AuditLog.objects.create(
+    entry = AuditLog.objects.create(
         actor=user,
         action=action,
         object_type=obj.__class__.__name__ if obj is not None else "",
@@ -19,3 +19,7 @@ def log(request, action, obj=None, summary="", changes=None, actor=None):
         changes=changes or {},
         ip_address=client_ip(request),
     )
+    from notifications.telegram import audit_alert
+
+    audit_alert(action, obj, summary, changes, user)  # important actions also go to Telegram
+    return entry
