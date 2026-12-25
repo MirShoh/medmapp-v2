@@ -1058,6 +1058,86 @@ class LiveChatTests(Base):
         self.assertEqual(self.client_for(self.user("patient", email="p2@t.local")).get("/api/v2/admin/visitor-chats/").status_code, 403)
 
 
+class ChatEditTests(Base):
+    def test_visitor_chat_edit_and_delete_own_reply(self):
+        anon = APIClient()
+        r = anon.post("/api/v2/live-chat/", {"text": "Salom"}, format="json")
+        token, chat_id, theirs = r.data["token"], r.data["chat"]["id"], r.data["message"]["id"]
+        staff = self.client_for(self.user("sales_manager"))
+        other = self.client_for(self.user("sales_manager", email="other@t.local"))
+        sent = staff.post(f"/api/v2/admin/visitor-chats/{chat_id}/", {"text": "Xato narx"}, format="json").data
+        self.assertTrue(sent["can_edit"])
+        url = f"/api/v2/admin/visitor-chats/messages/{sent['id']}/"
+        read = lambda: anon.get("/api/v2/live-chat/", {"token": token}).data["messages"]  # noqa: E731
+        # only the author, and never the customer's message
+        self.assertEqual(other.patch(url, {"text": "x"}, format="json").status_code, 404)
+        self.assertEqual(other.delete(url).status_code, 404)
+        self.assertEqual(staff.delete(f"/api/v2/admin/visitor-chats/messages/{theirs}/").status_code, 404)
+        self.assertIn(anon.delete(url).status_code, (401, 403))
+        self.assertEqual(staff.patch(url, {"text": "  "}, format="json").status_code, 400)
+        self.assertEqual(staff.patch(url, {"text": "To‘g‘ri narx"}, format="json").status_code, 200)
+        self.assertEqual((read()[1]["text"], read()[1]["edited"], read()[1]["can_edit"]), ("To‘g‘ri narx", True, False))
+        self.assertEqual(staff.delete(url).status_code, 204)
+        self.assertEqual([m["text"] for m in read()], ["Salom"])
+        thread = staff.get(f"/api/v2/admin/visitor-chats/{chat_id}/").data["messages"]
+        self.assertEqual((thread[1]["deleted"], thread[1]["text"]), (True, ""))
+        self.assertEqual(staff.get("/api/v2/admin/visitor-chats/").data[0]["last_text"], "Salom")
+        self.assertEqual(staff.patch(url, {"text": "x"}, format="json").status_code, 404)
+        self.assertEqual(AuditLog.objects.get(action="chat.edited").changes, {"from": "Xato narx", "to": "To‘g‘ri narx"})
+        self.assertTrue(AuditLog.objects.filter(action="chat.deleted").exists())
+
+    def test_patient_chat_edit_updates_bell_and_delete_hides_file(self):
+        u = self.user(Role.PATIENT)
+        p = Patient.objects.create(full_name="P", phone="+998900000009", user=u)
+        me, staff = self.client_for(u), self.client_for(self.user(Role.ADMIN))
+        sent = staff.post(f"/api/v2/admin/chats/{p.pk}/", {"text": "Bir", "file": pdf()}, format="multipart").data
+        url = f"/api/v2/admin/chats/messages/{sent['id']}/"
+        file_url = me.get("/api/v2/me/chat/").data[0]["attachment"]["url"]
+        self.assertEqual(me.get(file_url).status_code, 200)
+        self.assertEqual(staff.patch(url, {"text": "Ikki"}, format="json").status_code, 200)
+        self.assertEqual(Notification.objects.get(user=u, key="chat_reply").body, "Ikki")
+        self.assertEqual(me.delete(url).status_code, 403)
+        self.assertEqual(staff.delete(url).status_code, 204)
+        self.assertFalse(Notification.objects.filter(user=u, key="chat_reply").exists())
+        self.assertEqual(me.get("/api/v2/me/chat/").data, [])
+        self.assertEqual(me.get("/api/v2/me/chat/unread/").data["count"], 0)
+        self.assertEqual(me.get(file_url).status_code, 404)
+
+
+class DeletePatientTests(Base):
+    def test_delete_removes_everything_of_this_patient_only(self):
+        import os
+
+        u, other = self.user(Role.PATIENT), Patient.objects.create(full_name="Boshqa", phone="+998900000002")
+        p = Patient.objects.create(full_name="Test Bemor", phone="+998900000001", user=u)
+        me, admin = self.client_for(u), self.client_for(self.user(Role.ADMIN))
+        me.post("/api/v2/me/chat/", {"text": "x", "file": pdf()}, format="multipart")
+        me.post("/api/v2/me/documents/", {"files": [pdf()]}, format="multipart")
+        me.post("/api/v2/me/cases/", {"description": "test"}, format="json")
+        Lead.objects.create(full_name="Boshqa", phone="+998900000002", patient=other)
+        paths = [MedicalDocument.objects.get(patient=p).file.path, p.support_messages.get().attachment.path]
+        self.assertTrue(all(os.path.exists(x) for x in paths))
+        url = f"/api/v2/admin/patients/{p.pk}/"
+        self.assertEqual(self.client_for(self.user("sales_manager")).delete(url).status_code, 403)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(admin.delete(url).status_code, 204)
+        self.assertFalse(User.objects.filter(pk=u.pk).exists())
+        self.assertEqual(list(Patient.objects.all()), [other])
+        self.assertEqual((MedicalCase.objects.count(), Lead.objects.count()), (0, 1))
+        self.assertFalse(any(os.path.exists(x) for x in paths))
+        self.assertEqual(AuditLog.objects.get(action="patient.deleted").summary, "Test Bemor")
+
+    def test_payments_block_and_staff_login_survives(self):
+        boss = self.user(Role.ADMIN)
+        p = Patient.objects.create(full_name="Xodim", phone="+998900000003", user=boss)
+        pay = Payment.objects.create(patient=p, amount=10, currency="USD")
+        c = self.client_for(boss)
+        self.assertEqual(c.delete(f"/api/v2/admin/patients/{p.pk}/").status_code, 409)
+        pay.delete()
+        self.assertEqual(c.delete(f"/api/v2/admin/patients/{p.pk}/").status_code, 204)
+        self.assertTrue(User.objects.filter(pk=boss.pk).exists())
+
+
 class WalkInPatientTests(Base):
     def test_staff_create_patient_and_open_cabinet(self):
         staff = self.client_for(self.user("sales_manager"))

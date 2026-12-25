@@ -16,10 +16,11 @@ from rest_framework.views import APIView
 
 from accounts.permissions import HasPerm
 from audit.service import log as audit
+from notifications.models import Notification
 from notifications.service import notify_staff
 from notifications.telegram import alert
 
-from .chat_api import IMAGE_TYPES, message_input, preview
+from .chat_api import IMAGE_TYPES, StaffEditMixin, StaffMessageView, message_input, preview
 from .models import VisitorChat, VisitorMessage
 
 LANGS = ("uz", "ru", "en")
@@ -29,7 +30,7 @@ class LiveChatThrottle(ScopedRateThrottle):
     scope = "live_chat"
 
 
-class VisitorMessageSerializer(serializers.ModelSerializer):
+class VisitorMessageSerializer(StaffEditMixin, serializers.ModelSerializer):
     author_name = serializers.SerializerMethodField()
     attachment = serializers.SerializerMethodField()
 
@@ -89,7 +90,7 @@ class LiveChatView(APIView):
 
     def get(self, request):
         c = visitor_chat(request)
-        msgs = list(c.messages.select_related("author", "chat").order_by("-created_at")[:200])[::-1]
+        msgs = list(c.messages.filter(deleted_at__isnull=True).select_related("author", "chat").order_by("-created_at")[:200])[::-1]
         if request.GET.get("peek") != "1":  # the closed widget only peeks for the unread badge
             c.messages.filter(from_staff=True, read_at__isnull=True).update(read_at=timezone.now())
         ctx = {"request": request}
@@ -145,7 +146,7 @@ class LiveChatFileView(APIView):
     permission_classes = []
 
     def get(self, request, message_id):
-        m = VisitorMessage.objects.filter(pk=message_id).select_related("chat").first()
+        m = VisitorMessage.objects.filter(pk=message_id, deleted_at__isnull=True).select_related("chat").first()
         if not m or not m.attachment or m.chat.token != request.GET.get("token", ""):
             raise Http404()
         resp = FileResponse(m.attachment.open("rb"), as_attachment=request.GET.get("inline") != "1",
@@ -169,7 +170,7 @@ class VisitorChatListView(APIView):
             qs = qs.filter(Q(name__icontains=q) | Q(phone__icontains=q) | Q(messages__text__icontains=q)).distinct()
         rows = []
         for c in qs[:200]:
-            last = c.messages.order_by("-created_at").first()
+            last = c.messages.filter(deleted_at__isnull=True).order_by("-created_at").first()
             rows.append({"visitor": c.pk, "name": c.display_name, "phone": c.phone, "last_at": c.last_message_at,
                          "unread": c.unread, "last_text": preview(last)[:140] if last else "",
                          "last_from_staff": bool(last and last.from_staff)})
@@ -196,3 +197,11 @@ class VisitorChatThreadView(APIView):
         c.save(update_fields=["last_message_at"])
         audit(request, "chat.replied", c, summary=preview(m))
         return Response(VisitorMessageSerializer(m, context={"request": request, "staff": True}).data, status=201)
+
+
+class VisitorStaffMessageView(StaffMessageView):
+    model = VisitorMessage
+    serializer = VisitorMessageSerializer
+
+    def notifications(self, m):
+        return Notification.objects.none()  # visitors have no account, so no bell

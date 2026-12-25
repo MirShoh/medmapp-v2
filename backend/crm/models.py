@@ -259,6 +259,8 @@ class SupportMessage(models.Model):
     attachment_size = models.PositiveIntegerField(default=0)
     attachment_type = models.CharField(max_length=100, blank=True)
     read_at = models.DateTimeField(null=True, blank=True)
+    edited_at = models.DateTimeField(null=True, blank=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)  # hidden from the customer, kept for the record
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:
@@ -312,6 +314,8 @@ class VisitorMessage(models.Model):
     attachment_size = models.PositiveIntegerField(default=0)
     attachment_type = models.CharField(max_length=100, blank=True)
     read_at = models.DateTimeField(null=True, blank=True)
+    edited_at = models.DateTimeField(null=True, blank=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)  # hidden from the customer, kept for the record
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:

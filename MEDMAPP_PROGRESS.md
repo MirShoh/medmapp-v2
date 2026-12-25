@@ -360,3 +360,10 @@ Last updated: 2026-11-23 (audit round 2)
   quotations, payments, partner actions, reminders, deletions, CSV export, user and site-settings changes
   (`audit_alert`, taken from the audit log). Document names are not sent. `TELEGRAM_PREFIX` marks a test site.
 - Flood limit per 10 minutes: 15 per conversation, 40 per kind; new leads and payments are never dropped.
+
+## 2026-12-25 — Chat composer, edit / delete replies, delete patients
+- Composer grows with the text (`web/lib/use-autosize.ts`, also in the site widget); unsent drafts are kept per chat.
+- Staff can edit / delete their own replies: PATCH / DELETE `/admin/chats/messages/<id>/` and
+  `/admin/visitor-chats/messages/<id>/` (soft delete, hidden from the customer, old text in the audit log).
+- Patient page: permanent delete with typed name (`patients.delete`); removes requests, cases, files, chat and the
+  patient login; refused (409) when payments exist.

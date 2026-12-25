@@ -1,3 +1,5 @@
+import logging
+
 from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
@@ -7,6 +9,8 @@ from notifications.service import notify, notify_staff
 from notifications.telegram import alert
 
 from .models import Lead, LeadActivity, LeadSource, LeadStage, Patient
+
+log = logging.getLogger(__name__)
 
 
 def activity(lead=None, patient=None, actor=None, type="note", message="", **kw):
@@ -89,6 +93,35 @@ def move_lead(request, lead, stage, position=None, lost_reason=""):
             notify([lead.assigned_to], "status_change", key="lead_stage", args={"name": lead.full_name, "stage": stage},
                    link=f"/admin/crm?lead={lead.pk}")
     return lead
+
+
+@transaction.atomic
+def delete_patient(patient):
+    """Permanently remove a patient with their requests, cases, documents (files too), chat and site account.
+
+    The caller must refuse patients with payments: financial records are never deleted this way."""
+    from accounts.models import Role
+    from cases.models import MedicalOpinion
+
+    files = [d.file for d in patient.documents.all()]
+    files += [m.attachment for m in patient.support_messages.all()]
+    files += [o.file for o in MedicalOpinion.objects.filter(case__patient=patient)]
+    files = [(f.storage, f.name) for f in files if f]
+    user = patient.user
+    patient.leads.all().delete()
+    patient.delete()
+    # only a plain patient login goes too; a staff member who also has a patient record keeps the account
+    if user and not user.is_staff and not user.is_superuser and getattr(getattr(user, "account", None), "role", "") == Role.PATIENT:
+        user.delete()
+
+    def remove_files():
+        for storage, name in files:
+            try:
+                storage.delete(name)
+            except OSError:
+                log.exception("Could not delete file of a removed patient")
+
+    transaction.on_commit(remove_files)
 
 
 def assign_lead(request, lead, user):

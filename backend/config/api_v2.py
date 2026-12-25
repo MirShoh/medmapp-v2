@@ -123,6 +123,8 @@ urlpatterns = [
     path("admin/content-overview/", ContentOverviewView.as_view()),
     path("admin/chats/", chat.ChatListView.as_view()),
     path("admin/chats/<int:patient_id>/", chat.ChatThreadView.as_view()),
+    path("admin/chats/messages/<int:message_id>/", chat.StaffMessageView.as_view()),
+    path("admin/visitor-chats/messages/<int:message_id>/", live.VisitorStaffMessageView.as_view()),
     path("admin/visitor-chats/", live.VisitorChatListView.as_view()),
     path("admin/visitor-chats/<int:chat_id>/", live.VisitorChatThreadView.as_view()),
     path("admin/staff/", acc.StaffDirectoryView.as_view()),

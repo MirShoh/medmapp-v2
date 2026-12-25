@@ -1,18 +1,20 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCheck, Download, FileText, Globe, Loader2, MessageCircle, Paperclip, Phone, Search, Send, X } from "lucide-react";
+import { CheckCheck, Download, FileText, Globe, Loader2, MessageCircle, Paperclip, Pencil, Phone, Search, Send, Trash2, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { PageTitle } from "@/components/portal/shell";
-import { Empty, Input } from "@/components/ui";
+import { Button, Empty, Input, Modal } from "@/components/ui";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { api } from "@/lib/api";
+import { useAutosize } from "@/lib/use-autosize";
 import { cn, date, fileSize, initials } from "@/lib/utils";
 
 export type ChatAttachment = { name: string; size: number; type: string; is_image: boolean; url: string | null };
-export type ChatMessage = { id: number; text: string; from_staff: boolean; author_name: string | null; created_at: string; read_at: string | null; attachment?: ChatAttachment | null };
+export type ChatMessage = { id: number; text: string; from_staff: boolean; author_name: string | null; created_at: string; read_at: string | null; attachment?: ChatAttachment | null;
+  edited?: boolean; deleted?: boolean; can_edit?: boolean };
 
 const ALLOWED = /\.(pdf|jpe?g|png|webp|dcm|docx?|txt|zip)$/i;
 const MAX_MB = 25;
@@ -50,24 +52,43 @@ function Attachment({ a, own }: { a: ChatAttachment; own: boolean }) {
 }
 
 /** Message list + composer. `mine` decides which side a message sits on. Enter sends, Shift+Enter adds a line.
- *  Files: paperclip, drag & drop onto the chat, or paste an image. */
-function Conversation({ messages, mine, onSend, placeholder, emptyText, loading }: {
+ *  Files: paperclip, drag & drop onto the chat, or paste an image.
+ *  `draft` keeps unsent text of each conversation; give the component a `key` per conversation. */
+function Conversation({ messages, mine, onSend, placeholder, emptyText, loading, draft, className, hint, onEdit, onDelete }: {
   messages: ChatMessage[]; mine: (m: ChatMessage) => boolean; onSend: (text: string, file: File | null) => Promise<void>;
   placeholder: string; emptyText: string; loading?: boolean;
+  draft?: { get: () => string; set: (v: string) => void }; className?: string; hint?: string;
+  onEdit?: (id: number, text: string) => Promise<void>; onDelete?: (id: number) => Promise<void>;
 }) {
   const t = useTranslations("chat");
+  const tc = useTranslations("common");
   const locale = useLocale();
-  const [text, setText] = useState("");
+  const [text, setTextState] = useState(() => draft?.get() || "");
+  const setText = (v: string) => { setTextState(v); draft?.set(v); };
+  const [editing, setEditing] = useState<{ m: ChatMessage; text: string } | null>(null); // the unsent draft stays untouched
+  const [removing, setRemoving] = useState<ChatMessage | null>(null);
+  const value = editing ? editing.text : text;
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  useAutosize(input, value, 320);
   useEffect(() => {
     const el = box.current;
     if (el) el.scrollTop = el.scrollHeight; // scroll only the message box, never the page
   }, [messages.length]);
+  // the composer grows while typing: keep the newest message visible if the reader was at the bottom
+  const atBottom = useRef(true);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => { if (atBottom.current) el.scrollTop = el.scrollHeight; });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   useEffect(() => {
     if (!file || !file.type.startsWith("image/")) { setPreview(null); return; }
     const u = URL.createObjectURL(file);
@@ -75,24 +96,46 @@ function Conversation({ messages, mine, onSend, placeholder, emptyText, loading 
     return () => URL.revokeObjectURL(u);
   }, [file]);
   const pick = (f?: File | null) => {
-    if (!f) return;
+    if (!f || editing) return;
     if (!ALLOWED.test(f.name)) { toast.error(t("fileType")); return; }
     if (f.size > MAX_MB * 1024 * 1024) { toast.error(t("fileSize", { mb: MAX_MB })); return; }
     setFile(f);
   };
+  const saveEdit = async () => {
+    if (!editing || !onEdit || busy) return;
+    const v = editing.text.trim();
+    if (!v && !editing.m.attachment) return;
+    setBusy(true);
+    try {
+      if (v !== editing.m.text) await onEdit(editing.m.id, v);
+      setEditing(null);
+      input.current?.focus();
+    } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+  };
+  const remove = async () => {
+    if (!removing || !onDelete || busy) return;
+    setBusy(true);
+    try {
+      await onDelete(removing.id);
+      if (editing?.m.id === removing.id) setEditing(null);
+      setRemoving(null);
+    } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+  };
   const send = async () => {
+    if (editing) { await saveEdit(); return; }
     const v = text.trim();
     if ((!v && !file) || busy) return;
     setBusy(true);
-    try { await onSend(v, file); setText(""); setFile(null); } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+    try { await onSend(v, file); setText(""); setFile(null); input.current?.focus(); } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
   let lastDay = "";
   return (
-    <div className={cn("relative flex h-[calc(100vh-15rem)] min-h-[26rem] flex-col overflow-hidden rounded-3xl border bg-white shadow-card transition", drag ? "border-teal-400 ring-4 ring-teal-500/15" : "border-line")}
+    <div className={cn("relative flex h-[calc(100dvh-15rem)] min-h-[26rem] flex-col overflow-hidden rounded-3xl border bg-white shadow-card transition", drag ? "border-teal-400 ring-4 ring-teal-500/15" : "border-line", className)}
       onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={(e) => { if (e.currentTarget === e.target) setDrag(false); }}
       onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files?.[0]); }}>
       {drag && <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center bg-teal-50/80 text-sm font-semibold text-teal-700"><span className="flex items-center gap-2"><Paperclip className="size-5" />{t("dropHere")}</span></div>}
-      <div ref={box} className="scrollbar-thin flex-1 space-y-2 overflow-y-auto bg-mist/40 p-4 sm:p-6">
+      <div ref={box} onScroll={(e) => { const el = e.currentTarget; atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}
+        className="scrollbar-thin flex-1 space-y-2 overflow-y-auto bg-mist/40 p-4 sm:p-6">
         {loading ? <div className="grid h-full place-items-center"><Loader2 className="size-6 animate-spin text-teal-600" /></div>
           : !messages.length ? (
             <div className="grid h-full place-items-center text-center">
@@ -109,22 +152,43 @@ function Conversation({ messages, mine, onSend, placeholder, emptyText, loading 
             return (
               <div key={m.id}>
                 {showDay && <div className="my-3 text-center text-[11px] font-semibold text-ink-muted">{day}</div>}
-                <div className={cn("flex", own ? "justify-end" : "justify-start")}>
+                {m.deleted ? (
+                  <div className={cn("flex", own ? "justify-end" : "justify-start")}>
+                    <span className="flex items-center gap-1.5 rounded-2xl border border-dashed border-line-strong px-3 py-2 text-xs italic text-ink-muted"><Trash2 className="size-3" />{t("deleted")} · {time(m.created_at)}</span>
+                  </div>
+                ) : (
+                <div className={cn("group flex items-center gap-1", own ? "justify-end" : "justify-start")}>
+                  {m.can_edit && onEdit && onDelete && (
+                    <div className="flex shrink-0 transition focus-within:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100">
+                      <button type="button" aria-label={tc("edit")} title={tc("edit")} onClick={() => { setEditing({ m, text: m.text }); input.current?.focus(); }}
+                        className="grid size-8 place-items-center rounded-lg text-ink-muted hover:bg-white hover:text-teal-600"><Pencil className="size-3.5" /></button>
+                      <button type="button" aria-label={tc("delete")} title={tc("delete")} onClick={() => setRemoving(m)}
+                        className="grid size-8 place-items-center rounded-lg text-ink-muted hover:bg-white hover:text-danger"><Trash2 className="size-3.5" /></button>
+                    </div>
+                  )}
                   <div className={cn("max-w-[78%] rounded-2xl px-3 py-2.5 text-sm leading-relaxed shadow-sm",
                     own ? "rounded-br-md bg-teal-500 text-white" : "rounded-bl-md bg-white text-navy-900 ring-1 ring-line")}>
                     {!own && m.author_name && <div className="mb-0.5 px-1 text-[11px] font-bold text-teal-700">{m.author_name}</div>}
                     {m.attachment && <Attachment a={m.attachment} own={own} />}
                     {m.text && <div className="whitespace-pre-line break-words px-1">{m.text}</div>}
                     <div className={cn("mt-1 flex items-center justify-end gap-1 px-1 text-[10px]", own ? "text-white/70" : "text-ink-muted")}>
-                      {time(m.created_at)}{own && m.read_at && <CheckCheck className="size-3" aria-label={t("read")} />}
+                      {m.edited && <span>{t("edited")} ·</span>}{time(m.created_at)}{own && m.read_at && <CheckCheck className="size-3" aria-label={t("read")} />}
                     </div>
                   </div>
                 </div>
+                )}
               </div>
             );
           })}
       </div>
-      {file && (
+      {editing && (
+        <div className="flex items-center gap-3 border-t border-line bg-teal-50 px-4 py-2">
+          <Pencil className="size-4 shrink-0 text-teal-600" />
+          <span className="min-w-0 flex-1"><span className="block text-xs font-bold text-teal-700">{t("editing")}</span><span className="block truncate text-xs text-ink-muted">{editing.m.text || editing.m.attachment?.name}</span></span>
+          <button type="button" onClick={() => setEditing(null)} aria-label={tc("cancel")} title={tc("cancel")} className="grid size-8 place-items-center rounded-lg text-ink-muted hover:bg-white hover:text-danger"><X className="size-4" /></button>
+        </div>
+      )}
+      {file && !editing && (
         <div className="flex items-center gap-3 border-t border-line bg-mist/60 px-3 py-2">
           {preview ? <img src={preview} alt="" className="size-12 rounded-lg object-cover" /> : <span className="grid size-12 place-items-center rounded-lg bg-white text-teal-600"><FileText className="size-5" /></span>}
           <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-navy-900">{file.name}</span><span className="text-[11px] text-ink-muted">{fileSize(file.size)}</span></span>
@@ -132,18 +196,26 @@ function Conversation({ messages, mine, onSend, placeholder, emptyText, loading 
         </div>
       )}
       <div className="flex items-end gap-2 border-t border-line bg-white p-3">
-        <button type="button" onClick={() => picker.current?.click()} aria-label={t("attach")} title={t("attach")}
-          className="grid size-11 shrink-0 place-items-center rounded-xl border border-line-strong text-ink-soft transition hover:border-teal-400 hover:text-teal-600"><Paperclip className="size-4" /></button>
+        <button type="button" onClick={() => picker.current?.click()} disabled={!!editing} aria-label={t("attach")} title={t("attach")}
+          className="disabled:opacity-40 grid size-11 shrink-0 place-items-center rounded-xl border border-line-strong text-ink-soft transition hover:border-teal-400 hover:text-teal-600"><Paperclip className="size-4" /></button>
         <input ref={picker} type="file" className="sr-only" accept=".pdf,.jpg,.jpeg,.png,.webp,.dcm,.doc,.docx,.txt,.zip" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
-        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} maxLength={4000} placeholder={placeholder}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }}
+        <textarea ref={input} value={value} onChange={(e) => (editing ? setEditing({ ...editing, text: e.target.value }) : setText(e.target.value))} rows={1} maxLength={4000} placeholder={placeholder} aria-label={placeholder}
+          onKeyDown={(e) => { if (e.key === "Escape" && editing) { setEditing(null); return; } if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }}
           onPaste={(e) => { const f = Array.from(e.clipboardData.files || [])[0]; if (f) { e.preventDefault(); pick(f); } }}
-          className="max-h-40 min-h-11 flex-1 resize-none rounded-xl border border-line-strong bg-white px-3.5 py-2.5 text-sm text-navy-900 outline-none placeholder:text-ink-muted focus:border-teal-500 focus:ring-4 focus:ring-teal-500/15" />
-        <button onClick={() => void send()} disabled={(!text.trim() && !file) || busy} aria-label={t("send")}
+          className="min-h-11 min-w-0 flex-1 resize-none rounded-xl border border-line-strong bg-white px-3.5 py-2.5 text-sm leading-relaxed text-navy-900 outline-none placeholder:text-ink-muted focus:border-teal-500 focus:ring-4 focus:ring-teal-500/15" />
+        <button onClick={() => void send()} disabled={(editing ? !value.trim() && !editing.m.attachment : !text.trim() && !file) || busy} aria-label={editing ? tc("save") : t("send")}
           className="grid size-11 shrink-0 place-items-center rounded-xl bg-teal-500 text-white transition hover:bg-teal-600 disabled:opacity-40">
           {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
         </button>
       </div>
+      <Modal open={!!removing} onClose={() => setRemoving(null)} title={t("deleteTitle")}>
+        <p className="text-sm text-ink-soft">{t("deleteText")}</p>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variant="outline" onClick={() => setRemoving(null)}>{tc("cancel")}</Button>
+          <Button variant="danger" loading={busy} onClick={() => void remove()}>{tc("delete")}</Button>
+        </div>
+      </Modal>
+      {hint && <p className="hidden bg-white px-4 pb-2 text-[11px] text-ink-muted sm:block">{hint}</p>}
     </div>
   );
 }
@@ -191,6 +263,7 @@ export function StaffChats({ initial, initialVisitor }: { initial?: number; init
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<"all" | "p" | "v">("all");
   const [active, setActive] = useState<string | null>(initialVisitor ? `v${initialVisitor}` : initial ? `p${initial}` : null);
+  const drafts = useRef<Record<string, string>>({}); // unsent replies, so one never ends up in another chat
   const qs = search ? `?q=${encodeURIComponent(search)}` : "";
   const patients = useQuery({ queryKey: ["chats", search], queryFn: () => api<ChatRow[]>(`/admin/chats/${qs}`), refetchInterval: 5000 });
   const visitors = useQuery({ queryKey: ["visitor-chats", search], queryFn: () => api<VisitorRow[]>(`/admin/visitor-chats/${qs}`), refetchInterval: 5000 });
@@ -205,6 +278,8 @@ export function StaffChats({ initial, initialVisitor }: { initial?: number; init
     queryKey: ["chat", active], enabled: !!active, refetchInterval: 3000,
     queryFn: () => (kind === "v" ? api<VisitorThread>(`/admin/visitor-chats/${id}/`) : api<Thread>(`/admin/chats/${id}/`)),
   });
+  const base = kind === "v" ? "/admin/visitor-chats" : "/admin/chats";
+  const refreshLists = () => { void qc.invalidateQueries({ queryKey: [kind === "v" ? "visitor-chats" : "chats"] }); };
   const loadingLists = patients.isLoading || visitors.isLoading;
   const firstKey = rows[0]?.key;
   useEffect(() => { if (!active && !loadingLists && firstKey) setActive(firstKey); }, [firstKey, active, loadingLists]);
@@ -222,7 +297,7 @@ export function StaffChats({ initial, initialVisitor }: { initial?: number; init
     <>
       <PageTitle title={t("staffTitle")} subtitle={t("staffSubtitle")} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
-        <div className="card flex max-h-[calc(100vh-13rem)] flex-col overflow-hidden">
+        <div className="card flex max-h-[calc(100dvh-13rem)] flex-col overflow-hidden">
           <div className="space-y-2 border-b border-line p-3">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
@@ -261,7 +336,7 @@ export function StaffChats({ initial, initialVisitor }: { initial?: number; init
             ))}
           </div>
         </div>
-        <div>
+        <div className="flex min-w-0 flex-col lg:h-[calc(100dvh-13rem)] lg:min-h-[28rem]">
           {!active ? <Empty title={t("pick")} /> : (
             <>
               {pt && (
@@ -284,10 +359,14 @@ export function StaffChats({ initial, initialVisitor }: { initial?: number; init
                   <p className="mt-1 text-xs text-ink-muted">{t("visitorHint")}</p>
                 </div>
               )}
-              <Conversation messages={thread.data?.messages || []} loading={thread.isLoading} mine={(m) => m.from_staff}
+              <Conversation key={active} className="lg:h-auto lg:min-h-0 lg:flex-1" hint={t("enterHint")}
+                draft={{ get: () => drafts.current[active] || "", set: (v) => { drafts.current[active] = v; } }}
+                messages={thread.data?.messages || []} loading={thread.isLoading} mine={(m) => m.from_staff}
                 placeholder={t("replyPlaceholder")} emptyText={t("emptyStaff")}
+                onEdit={async (mid, text) => { await api(`${base}/messages/${mid}/`, { method: "PATCH", body: { text } }); await thread.refetch(); refreshLists(); }}
+                onDelete={async (mid) => { await api(`${base}/messages/${mid}/`, { method: "DELETE" }); await thread.refetch(); refreshLists(); }}
                 onSend={async (text, file) => {
-                  await postMessage(kind === "v" ? `/admin/visitor-chats/${id}/` : `/admin/chats/${id}/`, text, file);
+                  await postMessage(`${base}/${id}/`, text, file);
                   await thread.refetch();
                 }} />
             </>

@@ -463,7 +463,7 @@ class FileDownloadView(APIView):
         elif data["k"] == "chat":
             from crm.models import SupportMessage
 
-            m = SupportMessage.objects.filter(pk=data["i"]).select_related("patient").first()
+            m = SupportMessage.objects.filter(pk=data["i"], deleted_at__isnull=True).select_related("patient").first()
             ok = m and m.attachment and (user_has_perm(user, "crm.view") or m.patient.user_id == user.pk)
             if not ok:
                 raise Http404()
@@ -471,7 +471,7 @@ class FileDownloadView(APIView):
         elif data["k"] == "vchat":
             from crm.models import VisitorMessage
 
-            m = VisitorMessage.objects.filter(pk=data["i"]).first()
+            m = VisitorMessage.objects.filter(pk=data["i"], deleted_at__isnull=True).first()
             if not (m and m.attachment and user_has_perm(user, "crm.view")):
                 raise Http404()
             f, name, obj = m.attachment, m.attachment_name or "file", m

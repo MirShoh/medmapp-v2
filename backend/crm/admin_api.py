@@ -15,7 +15,7 @@ from audit.service import log as audit
 from config.crud import AuditedModelViewSet
 
 from .models import Communication, InternalNote, Lead, LeadActivity, LeadSource, LeadStage, Patient, Task
-from .services import activity, alert_new_lead, assign_lead, get_or_create_patient, move_lead, next_position
+from .services import activity, alert_new_lead, assign_lead, delete_patient, get_or_create_patient, move_lead, next_position
 
 User = get_user_model()
 
@@ -286,7 +286,13 @@ class PatientViewSet(AuditedModelViewSet):
     def destroy(self, request, *args, **kwargs):
         if not user_has_perm(request.user, "patients.delete"):
             return Response({"detail": "Missing patients.delete permission."}, status=403)
-        return super().destroy(request, *args, **kwargs)
+        p = self.get_object()
+        if p.payments.exists():
+            return Response({"detail": "This patient has payments, so the record cannot be deleted.", "code": "has_payments"}, status=409)
+        label = p.full_name
+        delete_patient(p)
+        audit(request, "patient.deleted", None, summary=label)
+        return Response(status=204)
 
     @action(detail=False, methods=["get"])
     def duplicates(self, request):

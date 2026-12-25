@@ -12,8 +12,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import HasPerm
+from accounts.permissions import HasPerm, user_has_perm
 from audit.service import log as audit
+from notifications.models import Notification
 from notifications.service import notify, notify_staff
 from notifications.telegram import alert
 
@@ -25,7 +26,22 @@ MAX_TEXT = 4000
 IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp")
 
 
-class MessageSerializer(serializers.ModelSerializer):
+class StaffEditMixin:
+    """Adds edited / deleted / can_edit. The content of a deleted message is never sent out."""
+
+    def to_representation(self, o):
+        data = super().to_representation(o)
+        user = getattr(self.context.get("request"), "user", None)
+        data["edited"] = o.edited_at is not None
+        data["deleted"] = o.deleted_at is not None
+        data["can_edit"] = bool(o.from_staff and not o.deleted_at and user and user.is_authenticated
+                                and o.author_id == user.pk and user_has_perm(user, "crm.edit"))
+        if o.deleted_at:
+            data["text"], data["attachment"] = "", None
+        return data
+
+
+class MessageSerializer(StaffEditMixin, serializers.ModelSerializer):
     author_name = serializers.SerializerMethodField()
     attachment = serializers.SerializerMethodField()
 
@@ -79,7 +95,7 @@ class MyChatView(APIView):
     def get(self, request):
         from cases.portal_api import my_patient
         p = my_patient(request)
-        msgs = p.support_messages.select_related("author").order_by("-created_at")[:200]
+        msgs = p.support_messages.filter(deleted_at__isnull=True).select_related("author").order_by("-created_at")[:200]
         p.support_messages.filter(from_staff=True, read_at__isnull=True).update(read_at=timezone.now())
         return Response(MessageSerializer(reversed(list(msgs)), many=True, context={'request': request}).data)
 
@@ -123,7 +139,7 @@ class ChatListView(APIView):
             qs = qs.filter(Q(full_name__icontains=q) | Q(phone__icontains=q))
         rows = []
         for p in qs[:200]:
-            last = p.support_messages.order_by("-created_at").first()
+            last = p.support_messages.filter(deleted_at__isnull=True).order_by("-created_at").first()
             rows.append({"patient": p.pk, "name": p.full_name, "phone": p.phone, "last_at": p.last_at, "unread": p.unread,
                          "last_text": preview(last)[:140] if last else "", "last_from_staff": bool(last and last.from_staff)})
         return Response(rows)
@@ -150,3 +166,44 @@ class ChatThreadView(APIView):
         if p.user_id:
             notify([p.user], "chat", key="chat_reply", body=preview(m), link="/dashboard/support")
         return Response(MessageSerializer(m, context={'request': request}).data, status=201)
+
+
+class StaffMessageView(APIView):
+    """PATCH {text} / DELETE one's own staff message. The customer sees an edited text with an "edited" mark and does
+    not see a deleted message at all; the previous text stays in the audit log."""
+
+    permission_classes = [HasPerm.of("crm.view", write="crm.edit")]
+    model = SupportMessage
+    serializer = MessageSerializer
+
+    def get_message(self, request, message_id):
+        return get_object_or_404(self.model, pk=message_id, from_staff=True, author=request.user, deleted_at__isnull=True)
+
+    def notifications(self, m):
+        """The patient's bell shows a preview of the reply: it must follow the change."""
+        return Notification.objects.filter(user=m.patient.user_id, key="chat_reply", body=preview(m), created_at__gte=m.created_at)
+
+    def patch(self, request, message_id):
+        m = self.get_message(request, message_id)
+        text = str(request.data.get("text", "")).strip()
+        if not text and not m.attachment:
+            raise serializers.ValidationError({"text": "Empty message."})
+        if len(text) > MAX_TEXT:
+            raise serializers.ValidationError({"text": f"At most {MAX_TEXT} characters."})
+        if text != m.text:
+            old, bell = m.text, list(self.notifications(m)[:1])
+            m.text, m.edited_at = text, timezone.now()
+            m.save(update_fields=["text", "edited_at"])
+            Notification.objects.filter(pk__in=[n.pk for n in bell]).update(body=preview(m))
+            audit(request, "chat.edited", m, summary=preview(m), changes={"from": old, "to": text})
+        return Response(self.serializer(m, context={"request": request, "staff": True}).data)
+
+    def delete(self, request, message_id):
+        m = self.get_message(request, message_id)
+        bell = list(self.notifications(m)[:1])
+        m.deleted_at = timezone.now()
+        m.read_at = m.read_at or m.deleted_at  # no longer counts as unread
+        m.save(update_fields=["deleted_at", "read_at"])
+        Notification.objects.filter(pk__in=[n.pk for n in bell]).delete()
+        audit(request, "chat.deleted", m, summary=preview(m), changes={"text": m.text})
+        return Response(status=204)

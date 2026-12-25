@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { ApiError, api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { playPing } from "@/lib/sound";
+import { useAutosize } from "@/lib/use-autosize";
 import { cn, fileSize } from "@/lib/utils";
 import { ConsultButton } from "./hero-actions";
 
@@ -20,7 +21,7 @@ import { ConsultButton } from "./hero-actions";
 type Faq = { id: number; question: string; answer: string };
 type Site = { settings: { phone: string; socials: Record<string, string> } };
 type Attachment = { name: string; size: number; type: string; is_image: boolean; url: string | null };
-type Msg = { id: number; text: string; from_staff: boolean; author_name: string | null; created_at: string; read_at: string | null; attachment?: Attachment | null };
+type Msg = { id: number; text: string; from_staff: boolean; author_name: string | null; created_at: string; read_at: string | null; attachment?: Attachment | null; edited?: boolean };
 type VisitorThread = { chat: { id: number; name: string; phone: string }; messages: Msg[] };
 
 const TOKEN_KEY = "mm_live_chat";
@@ -69,6 +70,7 @@ export function AssistantWidget() {
   const box = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  useAutosize(inputRef, input, 160, open);
   const hasChat = isPatient || !!token;
 
   useEffect(() => { setToken(store.get(TOKEN_KEY)); }, []);
@@ -274,7 +276,7 @@ export function AssistantWidget() {
               {hasChat && !loaded && <div className="grid place-items-center py-4"><Loader2 className="size-5 animate-spin text-teal-600" /></div>}
               {msgs.map((m) => (
                 <Bubble key={m.id} staff={m.from_staff} author={m.from_staff ? (m.author_name || t("operatorName")) : undefined}
-                  time={hhmm(m.created_at)} read={!m.from_staff && !!m.read_at}>
+                  time={`${m.edited ? `${tc("edited")} · ` : ""}${hhmm(m.created_at)}`} read={!m.from_staff && !!m.read_at}>
                   {m.attachment && <AttachmentView a={m.attachment} own={!m.from_staff} />}
                   {m.text}
                 </Bubble>
@@ -296,7 +298,7 @@ export function AssistantWidget() {
               <textarea ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} rows={1} maxLength={4000} placeholder={t("placeholder")} aria-label={t("placeholder")}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }}
                 onPaste={(e) => { const f = Array.from(e.clipboardData.files || [])[0]; if (f) { e.preventDefault(); pick(f); } }}
-                className="max-h-32 min-h-11 flex-1 resize-none rounded-xl bg-mist px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-teal-500/30" />
+                className="min-h-11 min-w-0 flex-1 resize-none rounded-xl bg-mist px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-teal-500/30" />
               <button type="submit" disabled={busy || (!input.trim() && !file)} aria-label={t("send")}
                 className="grid size-11 shrink-0 place-items-center rounded-xl bg-teal-500 text-white transition hover:bg-teal-600 disabled:opacity-40">
                 {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}

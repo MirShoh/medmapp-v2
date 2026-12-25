@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileText, HeartPulse, KeyRound, Mail, MessagesSquare, Pencil, Phone, Search, Send, ShieldCheck, Upload, UserPlus, UserRound } from "lucide-react";
+import { FileText, HeartPulse, KeyRound, Mail, MessagesSquare, Pencil, Phone, Search, Send, ShieldCheck, Trash2, Upload, UserPlus, UserRound } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -281,6 +281,44 @@ function CabinetModal({ patient, onClose, onDone }: { patient: { id: number; ful
   );
 }
 
+/** Permanent removal (e.g. test records). The name must be typed so that a real patient is not deleted by accident. */
+function DeletePatientModal({ data, onClose, onDone }: { data: Profile; onClose: () => void; onDone: () => void }) {
+  const t = useTranslations();
+  const w = useTranslations("p360");
+  const p = data.patient;
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const same = name.trim().toLowerCase() === p.full_name.trim().toLowerCase();
+  const go = async () => {
+    if (!same || busy) return;
+    setBusy(true);
+    try {
+      await api(`/admin/patients/${p.id}/`, { method: "DELETE" });
+      toast.success(w("deleted"));
+      onDone();
+    } catch (e) {
+      const code = e instanceof ApiError ? (e.data as { code?: string } | null)?.code : "";
+      toast.error(code === "has_payments" ? w("deleteHasPayments") : (e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal open onClose={onClose} title={w("deleteTitle")}>
+      <form onSubmit={(e) => { e.preventDefault(); void go(); }} className="space-y-4">
+        <div className="rounded-2xl bg-danger/10 p-4 text-sm leading-relaxed text-ink">
+          <p className="font-bold text-navy-900">{p.full_name} · {p.phone}</p>
+          <p className="mt-1">{w("deleteText", { leads: data.leads.length, cases: data.cases?.length || 0, docs: data.documents?.length || 0, chat: data.chat?.total || 0 })}</p>
+        </div>
+        <Field label={w("deleteType", { name: p.full_name })}><Input value={name} onChange={(e) => setName(e.target.value)} autoFocus autoComplete="off" /></Field>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button type="submit" variant="danger" loading={busy} disabled={!same}><Trash2 className="size-4" />{t("common.delete")}</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 type Doc = { id: number; title: string; category: string; category_label: string; original_name: string; size: number; document_date: string | null; uploaded_at: string; uploaded_by_name: string | null; case_reference: string | null };
 type Profile = {
   patient: Patient & { has_account?: boolean; passport_number?: string; created_at?: string };
@@ -331,6 +369,7 @@ export function Patient360({ id }: { id: number }) {
   const [tab, setTab] = useState<TabKey>("overview");
   const [editing, setEditing] = useState(false);
   const [cabinetFor, setCabinetFor] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [note, setNote] = useState("");
   const q = useQuery({ queryKey: ["patient360", id], queryFn: () => api<Profile>(`/admin/patients/${id}/profile/`) });
   const refresh = () => qc.invalidateQueries({ queryKey: ["patient360", id] });
@@ -388,6 +427,7 @@ export function Patient360({ id }: { id: number }) {
             {can("patients.edit") && !p.has_account && <Button size="sm" variant="outline" className="h-9" onClick={() => setCabinetFor(true)}><KeyRound className="size-3.5" />{t("walkIn.openCabinet")}</Button>}
             {can("patients.edit") && <Button size="sm" variant="outline" className="h-9" onClick={() => setEditing(true)}><Pencil className="size-3.5" />{t("common.edit")}</Button>}
             {can("medical.edit") && <Button size="sm" variant="secondary" className="h-9" onClick={openCase}><HeartPulse className="size-3.5" />{t("admin.createCase")}</Button>}
+            {can("patients.delete") && <Button size="sm" variant="outline" className="h-9 text-danger" onClick={() => setDeleting(true)}><Trash2 className="size-3.5" />{t("common.delete")}</Button>}
           </div>
         </div>
       </div>
@@ -500,6 +540,7 @@ export function Patient360({ id }: { id: number }) {
       </div>
       {editing && <PatientFormModal open patient={p} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); refresh(); }} />}
       {cabinetFor && <CabinetModal patient={p} onClose={() => setCabinetFor(false)} onDone={() => { setCabinetFor(false); refresh(); }} />}
+      {deleting && <DeletePatientModal data={d} onClose={() => setDeleting(false)} onDone={() => { router.push("/admin/patients"); void qc.invalidateQueries({ predicate: (x) => x.queryKey[0] !== "patient360" }); }} />}
     </>
   );
 }
