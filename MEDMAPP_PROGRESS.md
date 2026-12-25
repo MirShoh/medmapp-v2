@@ -367,3 +367,8 @@ Last updated: 2026-11-23 (audit round 2)
   `/admin/visitor-chats/messages/<id>/` (soft delete, hidden from the customer, old text in the audit log).
 - Patient page: permanent delete with typed name (`patients.delete`); removes requests, cases, files, chat and the
   patient login; refused (409) when payments exist.
+
+## 2026-12-25 — Hardening after the probe of 22 December
+- `/django-admin`, `/swagger`, `/redoc` exist only in development (or with `ENABLE_TECH_PAGES=1`).
+- `TRUST_CF_IP=1`: visitor address from CF-Connecting-IP, so rate limits are per visitor and the audit log is useful.
+- `/_next/image` is closed (`images.unoptimized`; the site does not use next/image).

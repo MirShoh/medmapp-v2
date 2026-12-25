@@ -4,14 +4,17 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
-from django.test import TestCase, override_settings
+from django.test import RequestFactory, TestCase, override_settings
+from django.urls import Resolver404, clear_url_caches, resolve
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import Account, Role
 from audit.models import AuditLog
+from audit.service import client_ip
 from cases.models import CaseReferral, ConsentRecord, MedicalCase, MedicalDocument
 from catalog.models import Treatment, TreatmentPackage, TreatmentPrice
 from clinics.models import Hospital
@@ -1211,3 +1214,55 @@ class CatalogTransferTests(Base):
 
         with self.assertRaises(CommandError):
             call_command("import_catalog", out, stdout=open(os.devnull, "w"))
+
+
+class HardeningTests(TestCase):
+    def test_visitor_address_comes_from_cloudflare_only_when_trusted(self):
+        from config.middleware import ClientIPMiddleware
+
+        def seen(**headers):
+            req = RequestFactory().get("/", REMOTE_ADDR="172.18.0.6", HTTP_X_FORWARDED_FOR="172.18.0.6", **headers)
+            ClientIPMiddleware(lambda r: None)(req)
+            return client_ip(req), req.META["REMOTE_ADDR"]
+
+        with override_settings(TRUST_CF_IP=True):
+            self.assertEqual(seen(HTTP_CF_CONNECTING_IP="203.0.113.9"), ("203.0.113.9", "203.0.113.9"))
+            self.assertEqual(seen(HTTP_CF_CONNECTING_IP="2001:db8::1")[0], "2001:db8::1")
+            self.assertEqual(seen(HTTP_CF_CONNECTING_IP="not-an-ip")[0], "172.18.0.6")
+            self.assertEqual(seen()[0], "172.18.0.6")
+        with override_settings(TRUST_CF_IP=False):
+            self.assertEqual(seen(HTTP_CF_CONNECTING_IP="203.0.113.9")[0], "172.18.0.6")
+
+    @override_settings(TRUST_CF_IP=True)
+    def test_login_limit_is_per_visitor(self):
+        cache.clear()
+        codes = {}
+        for ip, n in (("203.0.113.10", 12), ("203.0.113.11", 1)):
+            c = APIClient(REMOTE_ADDR="172.18.0.6", HTTP_X_FORWARDED_FOR="172.18.0.6", HTTP_CF_CONNECTING_IP=ip)
+            for _ in range(n):
+                codes[ip] = c.post("/api/v2/auth/login/", {"login": "x@t.local", "password": "wrong"}, format="json").status_code
+        self.assertEqual(codes["203.0.113.10"], 429)
+        self.assertNotEqual(codes["203.0.113.11"], 429)
+
+    def test_technical_pages_are_closed_unless_enabled(self):
+        import importlib
+
+        import config.urls
+
+        paths = ("/django-admin/login/", "/swagger.json", "/swagger/", "/redoc/")
+        try:
+            for enabled in (False, True):
+                with override_settings(ENABLE_TECH_PAGES=enabled):
+                    importlib.reload(config.urls)
+                    clear_url_caches()
+                    for p in paths:
+                        ok = True
+                        try:
+                            resolve(p)
+                        except Resolver404:
+                            ok = False
+                        self.assertEqual(ok, enabled, p)
+                    resolve("/api/v2/auth/methods/")
+        finally:
+            importlib.reload(config.urls)
+            clear_url_caches()

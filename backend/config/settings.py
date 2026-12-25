@@ -66,7 +66,13 @@ INSTALLED_APPS = [
     "analytics",
 ]
 
+# Behind the Cloudflare tunnel: take the visitor's address from CF-Connecting-IP (see config.middleware).
+TRUST_CF_IP = env_bool("TRUST_CF_IP", False)
+# Technical pages (/django-admin, /swagger, /redoc) exist only in development unless switched on explicitly.
+ENABLE_TECH_PAGES = env_bool("ENABLE_TECH_PAGES", DEBUG)
+
 MIDDLEWARE = [
+    "config.middleware.ClientIPMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "corsheaders.middleware.CorsMiddleware",

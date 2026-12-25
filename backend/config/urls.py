@@ -26,8 +26,6 @@ def health(request):
 
 
 urlpatterns = [
-    # Django admin moved from /admin/ (the Next.js staff console lives at /admin)
-    path("django-admin/", admin.site.urls),
     path("api/health/", health),
     path("api/v2/", include("config.api_v2")),
     # Legacy v1 API (kept for backward compatibility)
@@ -36,10 +34,16 @@ urlpatterns = [
     path("api/v1/clinics", include("clinics.urls")),
     path("api/v1/doctors/", include("doctors.urls")),
     path("api/v1/blog/", include("blog.urls")),
-    re_path(r"^swagger\.(?P<format>json|yaml)$", schema_view.without_ui(cache_timeout=0), name="schema-json"),
-    path("swagger/", schema_view.with_ui("swagger", cache_timeout=0), name="schema-swagger-ui"),
-    path("redoc/", schema_view.with_ui("redoc", cache_timeout=0), name="schema-redoc"),
 ]
+
+if settings.ENABLE_TECH_PAGES:
+    urlpatterns += [
+        # Django admin moved from /admin/ (the Next.js staff console lives at /admin)
+        path("django-admin/", admin.site.urls),
+        re_path(r"^swagger\.(?P<format>json|yaml)$", schema_view.without_ui(cache_timeout=0), name="schema-json"),
+        path("swagger/", schema_view.with_ui("swagger", cache_timeout=0), name="schema-swagger-ui"),
+        path("redoc/", schema_view.with_ui("redoc", cache_timeout=0), name="schema-redoc"),
+    ]
 
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

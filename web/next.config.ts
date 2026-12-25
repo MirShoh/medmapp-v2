@@ -14,11 +14,8 @@ const nextConfig: NextConfig = {
   // ~700 catalogue pages are prebuilt; if the API drops a request mid-build, retry that page instead of failing.
   experimental: { staticGenerationRetryCount: 3, staticGenerationMaxConcurrency: 4 },
   images: {
-    remotePatterns: [
-      { protocol: "http", hostname: "127.0.0.1" },
-      { protocol: "http", hostname: "localhost" },
-      { protocol: "https", hostname: "**.medmapp.uz" },
-    ],
+    // next/image is not used: this closes the public /_next/image endpoint, which could be told to fetch other addresses.
+    unoptimized: true,
   },
   // Same-origin API: the browser talks to /api/*, Next proxies to Django.
   // Removed pages: keep old links and search results working.
